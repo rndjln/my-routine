@@ -1,248 +1,372 @@
-'use strict';
-const KEY = 'jadwal-sehat-v1';
-const PROGRAM_DAYS = 90;
-const $ = (s) => document.querySelector(s);
-const pad = (n) => String(n).padStart(2, '0');
-const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
-const diffDays = (a, b) => Math.round((parse(a) - parse(b)) / 864e5);
-const fmt = (s) => parse(s).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const todayStr = () => iso(new Date());
+import * as sync from './sync.js';
+import { $, h, svgIcon, iso, parse, addDays, diffDays, fmt, fmtShort, todayStr } from './ui.js';
+import { openHabitsEditor, openExerciseEditor, openMealsEditor } from './editor.js';
 
-// ---------- state ----------
-let state = load();
-function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.start) return s;
-  } catch (e) { /* storage unavailable */ }
-  return { start: todayStr(), quit: '', done: {}, notif: false };
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
+const LEGACY_KEY = 'jadwal-sehat-v1';
+const PREFS_KEY = 'jadwal-prefs';
+const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const DAY_ABBR = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+let prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })();
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+
+const S = () => sync.get('settings');
+const total = () => Math.max(7, Number(S().programDays) || 90);
+const month = (day) => Math.max(1, Math.ceil(day / 30));
+const saveSettings = (patch) => sync.setKV('settings', { ...S(), ...patch });
+
+let viewDate = todayStr();
+let statRange = 7;
 
 // ---------- schedule ----------
-const WEEK = [ // index = getDay()
-  { name: 'Minggu', kind: 'rest', title: 'Istirahat penuh', dur: '–' },
-  { name: 'Senin', kind: 'walk', title: 'Jalan cepat' },
-  { name: 'Selasa', kind: 'strength', title: 'Latihan beban tubuh ringan', dur: '15 menit' },
-  { name: 'Rabu', kind: 'rest', title: 'Istirahat aktif: peregangan', dur: '10–15 menit' },
-  { name: 'Kamis', kind: 'walk', title: 'Jalan cepat' },
-  { name: 'Jumat', kind: 'strength', title: 'Latihan beban tubuh ringan', dur: '15 menit' },
-  { name: 'Sabtu', kind: 'long', title: 'Jalan santai atau renang + berjemur pagi', dur: '30–45 menit' },
-];
-const month = (day) => Math.min(3, Math.max(1, Math.ceil(day / 30)));
-const walkDur = (m) => (m >= 2 ? '35–40 menit' : '20–30 menit');
-function workoutFor(date, day) {
-  const w = WEEK[parse(date).getDay()];
-  const dur = w.kind === 'walk' ? walkDur(month(day)) : w.dur;
-  return { title: w.title, dur };
+function activeOn(hb, date) {
+  if (hb.since && date < hb.since) return false;
+  if (hb.until && date > hb.until) return false;
+  return (hb.days && hb.days.length ? hb.days : [0, 1, 2, 3, 4, 5, 6]).includes(parse(date).getDay());
 }
 
 function itemsFor(date) {
-  const day = diffDays(date, state.start) + 1;
-  const wo = workoutFor(date, day);
-  return [
-    { id: 'nosmoke', time: 'Seharian', title: 'Tidak merokok / vape', note: 'Buang korek dan sisa rokok. Craving: permen karet, air dingin, napas dalam 3 menit.' },
-    { id: 'water1', time: '06:00', title: 'Minum 1 gelas besar air putih', note: 'Setelah bangun tidur.' },
-    { id: 'vitamin', time: '06:15', title: 'Minum vitamin dari dokter', note: 'Bersama sarapan, sesuai aturan pakai di kemasan. Setiap pagi selama 3 bulan.', key: true },
-    { id: 'workout', time: '06:30', title: `Olahraga: ${wo.title}`, note: wo.dur === '–' ? 'Pemulihan otot dan relaksasi.' : `Durasi ${wo.dur}. Napas agak terengah tapi masih bisa mengobrol.` },
-    { id: 'pants', time: '08:00', title: 'Celana longgar, bukan jins', note: 'Boxer katun longgar. Jangan memangku laptop di paha.' },
-    { id: 'bottle', time: '08:30', title: 'Isi botol 1 liter di meja kerja', note: 'Habiskan sebelum makan siang; botol kedua sebelum pulang.' },
-    { id: 'coffee', time: '10:30', title: 'Kopi maksimal 1 gelas, tanpa gula aren', note: 'Americano atau oat latte tanpa gula. Jam rawan merokok: makan buah potong, minum air dingin.' },
-    { id: 'lunch', time: '12:00', title: 'Makan siang bergizi', note: 'Nasi secukupnya + ikan/ayam + sayur hijau + tempe/tahu. Kurangi gorengan.' },
-    { id: 'move', time: '13:00', title: 'Jalan kaki 10 menit setelah makan', note: 'Selama jam kerja, berdiri dan jalan 2 menit tiap 60 menit.' },
-    { id: 'snack', time: '15:30', title: 'Camilan kacang + isi ulang botol', note: 'Segenggam almond/kenari/kuaci, atau buah.' },
-    { id: 'dinner', time: '19:00', title: 'Makan malam ringan', note: 'Selesai minimal 3 jam sebelum tidur, idealnya sebelum pukul 20.00.' },
-    { id: 'screens', time: '21:30', title: 'Matikan layar ponsel/TV', note: 'Bersiap tidur.' },
-    { id: 'sleep', time: '22:00', title: 'Tidur 7–8 jam', note: 'Tidur cukup menjaga energi dan keseimbangan hormon.' },
-  ];
-}
-
-// ---------- today view ----------
-let viewDate = todayStr();
-function renderToday() {
-  const day = diffDays(viewDate, state.start) + 1;
-  const isToday = viewDate === todayStr();
-  $('#dayTitle').textContent = (isToday ? 'Hari ini · ' : '') + fmt(viewDate);
-  let phase;
-  if (day < 1) phase = `Program mulai ${diffDays(state.start, viewDate)} hari lagi`;
-  else if (day > PROGRAM_DAYS) phase = `Hari ke-${day}, program 90 hari sudah lewat`;
-  else phase = `Hari ke-${day} dari ${PROGRAM_DAYS} · Bulan ${month(day)}`;
-  $('#dayPhase').textContent = phase;
-
-  const items = itemsFor(viewDate);
-  const done = state.done[viewDate] || {};
-  const root = $('#checklist');
-  root.textContent = '';
-  let ul = null;
-  let lastGroup = '';
-  items.forEach((it) => {
-    const g = groupOf(it.time);
-    if (g !== lastGroup) {
-      lastGroup = g;
-      const h = document.createElement('h3'); h.className = 'group'; h.textContent = g;
-      ul = document.createElement('ul'); ul.className = 'checklist';
-      root.append(h, ul);
-    }
-    const li = document.createElement('li');
-    li.className = 'item' + (it.key ? ' key' : '') + (done[it.id] ? ' done' : '');
-    const label = document.createElement('label');
-    const cb = document.createElement('input');
-    cb.type = 'checkbox'; cb.className = 'cb';
-    cb.checked = !!done[it.id];
-    cb.setAttribute('aria-label', it.title);
-    cb.addEventListener('change', () => {
-      state.done[viewDate] = state.done[viewDate] || {};
-      if (cb.checked) state.done[viewDate][it.id] = true; else delete state.done[viewDate][it.id];
-      save(); renderToday(); renderHero();
+  const day = diffDays(date, S().start) + 1;
+  const plan = sync.get('exercise').plan[parse(date).getDay()] || { title: 'Istirahat', dur: '' };
+  return sync.get('habits')
+    .filter((hb) => activeOn(hb, date))
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+    .map((hb) => {
+      if (hb.type !== 'workout') return hb;
+      const dur = month(day) >= 2 && plan.dur2 ? plan.dur2 : plan.dur;
+      const resting = !dur || dur === '–';
+      return { ...hb, title: `Olahraga: ${plan.title}`, note: resting ? 'Pemulihan otot dan relaksasi.' : `Durasi ${dur}.${hb.note ? ' ' + hb.note : ''}` };
     });
-    const ico = document.createElement('span'); ico.className = 'ico'; ico.append(svgIcon(ICONS[it.id] || 'check'));
-    const box = document.createElement('span'); box.className = 'body';
-    const t = document.createElement('span'); t.className = 'time'; t.textContent = it.time;
-    const ti = document.createElement('span'); ti.className = 'title'; ti.textContent = it.title;
-    const n = document.createElement('span'); n.className = 'note'; n.textContent = it.note;
-    box.append(t, ti, n);
-    const tick = document.createElement('span'); tick.className = 'tick'; tick.append(svgIcon('check'));
-    label.append(cb, ico, box, tick);
-    li.append(label);
-    ul.append(li);
-  });
-  const count = items.filter((it) => done[it.id]).length;
-  const pct = count / items.length;
-  setRing('#dayArc', pct * 100);
-  $('#dayCount').textContent = `${count}/${items.length}`;
-  $('#dayMsg').textContent = pct === 1 ? 'Luar biasa, semua selesai!' : pct >= 0.6 ? 'Hampir selesai, lanjutkan.' : pct > 0 ? 'Awal yang bagus.' : 'Mulai dari vitamin pagi.';
-  $('#todayHint').textContent = isToday ? 'Centang setiap kebiasaan yang sudah dilakukan.' : 'Anda sedang melihat hari lain. Gunakan panah untuk berpindah.';
 }
 
-const NS = 'http://www.w3.org/2000/svg';
-const ICONS = { nosmoke: 'ban', water1: 'droplet', vitamin: 'pill', workout: 'activity', pants: 'shirt', bottle: 'droplet', coffee: 'cup', lunch: 'utensils', move: 'activity', snack: 'utensils', dinner: 'utensils', screens: 'moon', sleep: 'moon' };
-function svgIcon(name) {
-  const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true');
-  const u = document.createElementNS(NS, 'use'); u.setAttribute('href', `#i-${name}`); s.append(u);
-  return s;
-}
-function groupOf(t) { return !t.includes(':') ? 'Sepanjang hari' : t < '11:00' ? 'Pagi' : t < '17:00' ? 'Siang & sore' : 'Malam'; }
-function setRing(sel, pct) { $(sel).setAttribute('stroke-dasharray', `${Math.max(0, Math.min(100, pct))} 100`); }
+const isDone = (date, id) => Boolean(sync.getCheck(date, id));
+const groupOf = (t) => (!t ? 'Sepanjang hari' : t < '11:00' ? 'Pagi' : t < '17:00' ? 'Siang & sore' : 'Malam');
+const setRing = (sel, pct) => $(sel).setAttribute('stroke-dasharray', `${Math.max(0, Math.min(100, pct))} 100`);
 
+// ---------- hero ----------
+const CHIP = { local: 'Mode lokal', online: 'Tersinkron', offline: 'Offline', error: 'Gagal sinkron' };
 function renderHero() {
   const today = todayStr();
-  const day = diffDays(today, state.start) + 1;
-  const prog = Math.max(0, Math.min(1, day / PROGRAM_DAYS));
-  $('#heroTitle').textContent = day < 1 ? 'Segera dimulai' : day > PROGRAM_DAYS ? 'Program selesai' : `Hari ke-${day}`;
-  $('#subtitle').textContent = day < 1 ? `Mulai ${fmtShort(state.start)}`
-    : day > PROGRAM_DAYS ? 'Saatnya cek ulang ke dokter'
-    : `Bulan ${month(day)} · ${PROGRAM_DAYS - day} hari lagi menuju tes ulang`;
+  const day = diffDays(today, S().start) + 1;
+  const n = total();
+  const prog = Math.max(0, Math.min(1, day / n));
+  const label = (S().retestLabel || 'cek ulang').toLowerCase();
+  $('#heroTitle').textContent = day < 1 ? 'Segera dimulai' : day > n ? 'Program selesai' : `Hari ke-${day}`;
+  $('#subtitle').textContent = day < 1 ? `Mulai ${fmtShort(S().start)}`
+    : day > n ? `Saatnya ${label}`
+    : `Bulan ${month(day)} · ${n - day} hari lagi menuju ${label}`;
   $('#heroPct').textContent = `${Math.round(prog * 100)}%`;
   setRing('#heroArc', prog * 100);
+
+  const st = sync.getStatus();
+  const chip = $('#syncChip');
+  chip.dataset.state = st.status;
+  chip.textContent = st.status === 'local' ? 'Mode lokal · data hanya di perangkat ini'
+    : st.pending ? `${CHIP[st.status]} · ${st.pending} perubahan menunggu` : CHIP[st.status];
 }
-function fmtShort(s) { return parse(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }); }
+
+// ---------- today ----------
+function renderToday() {
+  const day = diffDays(viewDate, S().start) + 1;
+  const n = total();
+  const isToday = viewDate === todayStr();
+  $('#dayTitle').textContent = (isToday ? 'Hari ini · ' : '') + fmt(viewDate);
+  $('#dayPhase').textContent = day < 1 ? `Program mulai ${diffDays(S().start, viewDate)} hari lagi`
+    : day > n ? `Hari ke-${day}, program ${n} hari sudah lewat`
+    : `Hari ke-${day} dari ${n} · Bulan ${month(day)}`;
+
+  const items = itemsFor(viewDate);
+  const root = $('#checklist');
+  root.textContent = '';
+  const cloud = sync.cloudEnabled;
+  const mine = sync.me();
+  let ul = null;
+  let last = '';
+  items.forEach((it) => {
+    const g = groupOf(it.time);
+    if (g !== last) {
+      last = g;
+      ul = h('ul', { class: 'checklist' });
+      root.append(h('h3', { class: 'group' }, g), ul);
+    }
+    const c = sync.getCheck(viewDate, it.id);
+    const who = cloud && c ? (c.by && mine && c.by === mine.id ? 'Anda' : sync.memberName(c.by)) : null;
+    const cb = h('input', {
+      type: 'checkbox', class: 'cb', checked: Boolean(c), 'aria-label': it.title,
+      onchange: () => sync.setCheck(viewDate, it.id, cb.checked),
+    });
+    ul.append(h('li', { class: 'item' + (it.key ? ' key' : '') + (c ? ' done' : '') },
+      h('label', {},
+        cb,
+        h('span', { class: 'ico' }, svgIcon(it.icon || 'check')),
+        h('span', { class: 'body' },
+          h('span', { class: 'time' }, (it.time || 'Seharian') + (who ? ` · ✓ ${who}` : '')),
+          h('span', { class: 'title' }, it.title),
+          it.note ? h('span', { class: 'note' }, it.note) : null),
+        h('span', { class: 'tick' }, svgIcon('check')))));
+  });
+  if (!items.length) root.append(h('p', { class: 'empty' }, 'Belum ada kebiasaan untuk hari ini. Tambahkan lewat Atur → Kebiasaan harian.'));
+
+  const count = items.filter((it) => isDone(viewDate, it.id)).length;
+  const pct = items.length ? count / items.length : 0;
+  setRing('#dayArc', pct * 100);
+  $('#dayCount').textContent = `${count}/${items.length}`;
+  $('#dayMsg').textContent = !items.length ? 'Hari kosong' : pct === 1 ? 'Luar biasa, semua selesai!' : pct >= 0.6 ? 'Hampir selesai, lanjutkan.' : pct > 0 ? 'Awal yang bagus.' : 'Mulai dari yang pertama.';
+  $('#todayHint').textContent = isToday ? 'Centang setiap kebiasaan yang sudah dilakukan.' : 'Anda sedang melihat hari lain. Gunakan panah untuk berpindah.';
+}
 $('#prevDay').addEventListener('click', () => { viewDate = addDays(viewDate, -1); renderToday(); });
 $('#nextDay').addEventListener('click', () => { viewDate = addDays(viewDate, 1); renderToday(); });
 
-// ---------- exercise table ----------
+// ---------- exercise & food ----------
 function renderWeek() {
-  const day = Math.max(1, diffDays(todayStr(), state.start) + 1);
-  const list = $('#weekList');
-  list.textContent = '';
-  [1, 2, 3, 4, 5, 6, 0].forEach((i) => {
-    const w = WEEK[i];
-    const li = document.createElement('li');
-    if (parse(todayStr()).getDay() === i) li.className = 'today';
-    const dur = w.kind === 'walk' ? walkDur(month(day)) : w.dur;
-    const a = document.createElement('span'); a.className = 'day'; a.textContent = w.name;
-    const b = document.createElement('span'); b.className = 'what'; b.textContent = w.title;
-    const c = document.createElement('span'); c.className = 'dur'; c.textContent = dur;
-    li.append(a, b, c);
-    list.append(li);
-  });
+  const ex = sync.get('exercise');
+  const day = Math.max(1, diffDays(todayStr(), S().start) + 1);
+  const todayDow = new Date().getDay();
+  $('#weekList').replaceChildren(...DAY_ORDER.map((i) => {
+    const p = ex.plan[i] || { title: 'Istirahat', dur: '' };
+    const dur = month(day) >= 2 && p.dur2 ? p.dur2 : p.dur;
+    return h('li', { class: todayDow === i ? 'today' : '' },
+      h('span', { class: 'day' }, DAY_NAMES[i]),
+      h('span', { class: 'what' }, p.title),
+      dur ? h('span', { class: 'dur' }, dur) : null);
+  }));
+  $('#exNote').replaceChildren(
+    h('span', { class: 'ico' }, svgIcon('dumbbell')),
+    h('div', {}, h('strong', {}, ex.note.title), ex.note.text ? h('p', {}, ex.note.text) : null, ex.note.sub ? h('p', { class: 'muted small' }, ex.note.sub) : null));
 }
 
-// ---------- progress ----------
+function renderFood() {
+  const m = sync.get('meals');
+  $('#mealsList').replaceChildren(...m.meals.map((x) => h('article', { class: 'meal' },
+    h('span', { class: 'ico' }, svgIcon(x.icon || 'utensils')),
+    h('div', {}, h('h3', {}, x.title), h('p', {}, x.text)))));
+  $('#avoidList').replaceChildren(...m.avoid.map((a) => h('li', {}, a)));
+  $('#tipCard').replaceChildren(
+    h('span', { class: 'ico' }, svgIcon('shield')),
+    h('div', {}, h('strong', {}, m.tip.title), h('p', {}, m.tip.text), m.tip.sub ? h('p', { class: 'muted small' }, m.tip.sub) : null));
+}
+
+// ---------- progress / dashboard ----------
 function dayPct(date) {
   const items = itemsFor(date);
-  const done = state.done[date] || {};
-  return items.filter((it) => done[it.id]).length / items.length;
+  return items.length ? items.filter((it) => isDone(date, it.id)).length / items.length : 0;
 }
+function keyComplete(date) {
+  const keys = itemsFor(date).filter((it) => it.key);
+  return keys.length ? keys.every((it) => isDone(date, it.id)) : null; // null = nothing required
+}
+
+function computeStats(range) {
+  const today = todayStr();
+  const earliest = addDays(today, -(range - 1));
+  const from = earliest > S().start ? earliest : S().start;
+  const habits = sync.get('habits').filter((x) => !(x.until && x.until < from));
+  const per = new Map(habits.map((x) => [x.id, { hb: x, sched: 0, done: 0 }]));
+  const wd = Array.from({ length: 7 }, () => ({ sched: 0, done: 0 }));
+  for (let d = from; d <= today; d = addDays(d, 1)) {
+    const dow = parse(d).getDay();
+    for (const x of habits) {
+      if (!activeOn(x, d)) continue;
+      const p = per.get(x.id);
+      p.sched++; wd[dow].sched++;
+      if (isDone(d, x.id)) { p.done++; wd[dow].done++; }
+    }
+  }
+  const rows = [...per.values()].filter((p) => p.sched > 0).map((p) => ({ ...p, pct: p.done / p.sched }));
+  const sched = rows.reduce((a, p) => a + p.sched, 0);
+  const done = rows.reduce((a, p) => a + p.done, 0);
+  return { rows, wd, sched, done, pct: sched ? done / sched : 0 };
+}
+
 function renderProgress() {
   const today = todayStr();
-  const day = diffDays(today, state.start) + 1;
-  $('#stDay').textContent = day < 1 ? '0' : day > PROGRAM_DAYS ? `${PROGRAM_DAYS}+` : String(day);
+  const n = total();
+  const day = diffDays(today, S().start) + 1;
+  $('#stDay').textContent = day < 1 ? '0' : day > n ? `${n}+` : String(day);
 
-  let vitTotal = 0;
-  for (let i = 0; i < PROGRAM_DAYS; i++) {
-    const d = addDays(state.start, i);
-    if (state.done[d] && state.done[d].vitamin) vitTotal++;
-  }
+  // streak / total for habits flagged "penting"
+  const hasKey = sync.get('habits').some((x) => x.key && !(x.until && x.until < today));
   let streak = 0;
-  let cur = today;
-  if (!(state.done[cur] && state.done[cur].vitamin)) cur = addDays(cur, -1); // today not yet done doesn't break streak
-  while (state.done[cur] && state.done[cur].vitamin) { streak++; cur = addDays(cur, -1); }
-  $('#stStreak').textContent = streak;
-  $('#stVit').textContent = `${vitTotal}/${PROGRAM_DAYS}`;
-  $('#stSmoke').textContent = state.quit && diffDays(today, state.quit) >= 0 ? diffDays(today, state.quit) : '–';
+  let keyDays = 0;
+  if (hasKey) {
+    let cur = today;
+    if (keyComplete(cur) === false) cur = addDays(cur, -1);
+    for (let i = 0; i < 400 && cur >= S().start; i++, cur = addDays(cur, -1)) {
+      const r = keyComplete(cur);
+      if (r === false) break;
+      if (r === true) streak++;
+    }
+    for (let i = 0; i < n; i++) {
+      const d = addDays(S().start, i);
+      if (d <= today && keyComplete(d) === true) keyDays++;
+    }
+  }
+  $('#stStreak').textContent = hasKey ? streak : '–';
+  $('#stVit').textContent = hasKey ? `${keyDays}/${n}` : '–';
+  const quit = S().quit;
+  $('#stSmoke').textContent = quit && diffDays(today, quit) >= 0 ? diffDays(today, quit) : '–';
 
-  const retest = addDays(state.start, PROGRAM_DAYS);
+  const retest = addDays(S().start, n);
   const left = diffDays(retest, today);
+  $('#retestTitle').textContent = S().retestLabel || 'Cek ulang';
   $('#retestDate').textContent = fmt(retest);
   $('#retestLeft').textContent = left > 0 ? `${left} hari lagi` : left === 0 ? 'Hari ini' : `${-left} hari lalu`;
 
+  // dashboard
+  document.querySelectorAll('#seg button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.r) === statRange)));
+  const st = computeStats(statRange);
+  $('#adhPct').textContent = st.sched ? `${Math.round(st.pct * 100)}%` : '–';
+  $('#adhSub').textContent = st.sched ? `${st.done} dari ${st.sched} tugas terjadwal selesai dalam ${statRange} hari terakhir` : 'Belum ada data pada rentang ini';
+
+  const dow = DAY_ORDER.map((i) => {
+    const w = st.wd[i];
+    const p = w.sched ? w.done / w.sched : 0;
+    return h('div', { class: 'wbar' },
+      h('span', { class: 'wval' }, w.sched ? `${Math.round(p * 100)}` : '–'),
+      h('div', { class: 'wtrack' }, h('i', { style: `height:${Math.round(p * 100)}%` })),
+      h('span', { class: 'wlbl' }, DAY_ABBR[i]));
+  });
+  $('#weekBars').replaceChildren(...dow);
+
+  const sorted = [...st.rows].sort((a, b) => a.pct - b.pct);
+  $('#habitBars').replaceChildren(...(sorted.length ? sorted.map((r) => h('div', { class: 'hrow' },
+    h('div', { class: 'hrow-top' }, h('span', { class: 'hname' }, r.hb.type === 'workout' ? 'Olahraga' : r.hb.title), h('span', { class: 'hpct' }, `${Math.round(r.pct * 100)}%`)),
+    h('div', { class: 'hbar' }, h('i', { class: r.pct < 0.4 ? 'low' : '', style: `width:${Math.round(r.pct * 100)}%` })),
+  )) : [h('p', { class: 'muted small' }, 'Belum ada data.')]));
+
   const grid = $('#grid');
   grid.textContent = '';
-  for (let i = 0; i < PROGRAM_DAYS; i++) {
-    const d = addDays(state.start, i);
-    const c = document.createElement('div');
-    c.textContent = i + 1;
+  for (let i = 0; i < n; i++) {
+    const d = addDays(S().start, i);
+    const c = h('div', { title: fmt(d) }, String(i + 1));
     if (d <= today) {
       const p = dayPct(d);
       c.className = p >= 0.8 ? 'c3' : p >= 0.4 ? 'c2' : p > 0 ? 'c1' : '';
     }
     if (d === today) c.classList.add('now');
-    c.title = fmt(d);
     grid.append(c);
   }
 }
+document.querySelectorAll('#seg button').forEach((b) => b.addEventListener('click', () => { statRange = Number(b.dataset.r); renderProgress(); }));
 
 // ---------- settings ----------
+function setIfIdle(el, value) { if (document.activeElement !== el) el.value = value; }
 function renderSettings() {
-  $('#startDate').value = state.start;
-  $('#quitDate').value = state.quit || '';
-  $('#notifOn').checked = !!state.notif;
+  const cloud = sync.cloudEnabled;
+  $('#localNote').hidden = cloud;
+  $('#accountCard').hidden = !cloud;
+  $('#nameField').hidden = !cloud;
+  setIfIdle($('#startDate'), S().start);
+  setIfIdle($('#quitDate'), S().quit || '');
+  setIfIdle($('#progDays'), total());
+  setIfIdle($('#retestLabel'), S().retestLabel || '');
+  $('#notifOn').checked = Boolean(prefs.notif);
   updateNotifHint();
+  if (cloud) {
+    const m = sync.me();
+    if (m) { setIfIdle($('#myName'), m.name); $('#acctEmail').textContent = m.email; }
+    const st = sync.getStatus();
+    $('#syncInfo').textContent = st.lastSync ? `Terakhir sinkron ${new Date(st.lastSync).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : 'Belum sinkron';
+  }
+  $('#legacyBtn').hidden = !(hasLegacy() && !cloud);
 }
 function updateNotifHint() {
   const el = $('#notifHint');
   if (!('Notification' in window)) { el.textContent = 'Browser ini tidak mendukung notifikasi.'; return; }
-  const perm = Notification.permission;
-  el.textContent = perm === 'denied'
+  el.textContent = Notification.permission === 'denied'
     ? 'Notifikasi diblokir di browser. Izinkan lewat pengaturan situs.'
-    : 'Pengingat muncul pada jam jadwal yang belum dicentang, selama aplikasi terbuka (tab atau PWA yang sedang berjalan). Aplikasi web tidak bisa memicu notifikasi saat benar-benar tertutup. Untuk pengingat vitamin yang pasti, pasang juga alarm harian di ponsel.';
+    : 'Pengingat muncul pada jam jadwal yang belum dicentang, selama aplikasi terbuka. Aplikasi web tidak bisa memicu notifikasi saat benar-benar tertutup. Untuk pengingat yang pasti, pasang juga alarm harian di ponsel. Pengaturan ini berlaku per perangkat.';
 }
-$('#startDate').addEventListener('change', (e) => { if (e.target.value) { state.start = e.target.value; save(); refresh(); } });
-$('#quitDate').addEventListener('change', (e) => { state.quit = e.target.value; save(); refresh(); });
+const hasLegacy = () => { try { const o = JSON.parse(localStorage.getItem(LEGACY_KEY)); return Boolean(o && o.start); } catch (e) { return false; } };
+
+$('#startDate').addEventListener('change', (e) => { if (e.target.value) saveSettings({ start: e.target.value }); });
+$('#quitDate').addEventListener('change', (e) => saveSettings({ quit: e.target.value }));
+$('#progDays').addEventListener('change', (e) => saveSettings({ programDays: Math.min(365, Math.max(7, Math.round(Number(e.target.value)) || 90)) }));
+$('#retestLabel').addEventListener('change', (e) => saveSettings({ retestLabel: e.target.value.trim() || 'Cek ulang ke dokter' }));
+$('#myName').addEventListener('change', (e) => sync.setMyName(e.target.value));
 $('#notifOn').addEventListener('change', async (e) => {
   if (e.target.checked) {
-    if (!('Notification' in window)) { e.target.checked = false; return updateNotifHint(); }
+    if (!('Notification' in window)) { e.target.checked = false; return; }
     const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (p !== 'granted') e.target.checked = false;
   }
-  state.notif = e.target.checked;
-  save(); updateNotifHint();
+  prefs.notif = e.target.checked; savePrefs(); updateNotifHint();
 });
+$('#editHabits').addEventListener('click', openHabitsEditor);
+$('#editExercise').addEventListener('click', openExerciseEditor);
+$('#editMeals').addEventListener('click', openMealsEditor);
+$('#editExercise2').addEventListener('click', openExerciseEditor);
+$('#editMeals2').addEventListener('click', openMealsEditor);
 $('#exportBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(sync.exportData(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `jadwal-sehat-${todayStr()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
-$('#resetBtn').addEventListener('click', () => {
-  if (!confirm('Hapus semua data dan mulai dari awal? Tindakan ini tidak bisa dibatalkan.')) return;
-  state = { start: todayStr(), quit: '', done: {}, notif: false };
-  save(); viewDate = todayStr(); refresh();
+$('#logoutBtn').addEventListener('click', async () => {
+  const pending = sync.getStatus().pending;
+  if (!confirm(pending ? `Ada ${pending} perubahan yang belum terkirim dan akan hilang jika keluar. Tetap keluar?` : 'Keluar dari akun di perangkat ini?')) return;
+  await sync.signOut();
+  showLogin('');
 });
+$('#legacyBtn').addEventListener('click', () => {
+  // local mode only: pull the pre-v2 data in
+  try {
+    const old = JSON.parse(localStorage.getItem(LEGACY_KEY));
+    saveSettings({ start: old.start, quit: old.quit || '' });
+    Object.entries(old.done || {}).forEach(([d, ids]) => Object.keys(ids).forEach((id) => sync.setCheck(d, id, true)));
+  } catch (e) { /* ignore */ }
+});
+
+// ---------- bottom sheet ----------
+const sheet = $('#sheet');
+$('#sheetClose').addEventListener('click', () => sheet.close());
+sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
+
+// ---------- login ----------
+function showLogin(msg) {
+  $('#login').hidden = false;
+  document.body.classList.add('locked');
+  $('#loginErr').textContent = msg || '';
+}
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#loginBtn');
+  btn.disabled = true;
+  $('#loginErr').textContent = '';
+  try {
+    await sync.signIn($('#loginEmail').value.trim(), $('#loginPass').value);
+    $('#loginPass').value = '';
+    await enter();
+  } catch (ex) {
+    const msg = String(ex && ex.message || '');
+    $('#loginErr').textContent = /invalid login/i.test(msg) ? 'Email atau password salah.' : `Tidak bisa masuk. ${navigator.onLine ? msg : 'Periksa koneksi internet.'}`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function askImport() {
+  try {
+    const old = JSON.parse(localStorage.getItem(LEGACY_KEY));
+    if (old && old.start && Object.keys(old.done || {}).length && confirm('Ditemukan data lama di perangkat ini. Impor ke jadwal bersama?')) return old;
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+async function enter() {
+  $('#login').hidden = true;
+  document.body.classList.remove('locked');
+  refresh();
+  const r = await sync.startSync(askImport);
+  if (r === 'not-member') {
+    await sync.signOut();
+    showLogin('Akun ini belum terdaftar di jadwal bersama. Hubungi pemilik jadwal.');
+  }
+}
 
 // ---------- reminders (only while the app is open) ----------
 const fired = new Set();
@@ -254,16 +378,15 @@ async function notify(title, body) {
   } catch (e) { /* ignore */ }
 }
 function tick() {
-  if (!state.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
   const now = new Date();
-  const hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const date = todayStr();
-  const day = diffDays(date, state.start) + 1;
-  if (day < 1 || day > PROGRAM_DAYS) return;
-  const done = state.done[date] || {};
+  const day = diffDays(date, S().start) + 1;
+  if (day < 1 || day > total()) return;
   itemsFor(date).forEach((it) => {
     const k = `${date}-${it.id}`;
-    if (it.time === hhmm && !done[it.id] && !fired.has(k)) { fired.add(k); notify(it.title, it.note); }
+    if (it.time === hhmm && !isDone(date, it.id) && !fired.has(k)) { fired.add(k); notify(it.title, it.note || ''); }
   });
 }
 setInterval(tick, 20000);
@@ -272,20 +395,31 @@ setInterval(tick, 20000);
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${b.dataset.tab}`));
-  refresh();
   window.scrollTo(0, 0);
 }));
 
 function refresh() {
-  renderHero(); renderToday(); renderWeek(); renderProgress(); renderSettings();
+  renderHero(); renderToday(); renderWeek(); renderFood(); renderProgress(); renderSettings();
 }
-refresh();
-// Jump to the new day when the app is reopened after midnight
+sync.onChange(refresh);
+
 let lastOpen = todayStr();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (lastOpen !== todayStr()) { viewDate = todayStr(); lastOpen = todayStr(); }
   refresh();
 });
+
+(async function boot() {
+  try {
+    const info = await sync.init();
+    if (info.mode === 'cloud' && !info.signedIn) { refresh(); showLogin(''); return; }
+    await enter();
+  } catch (e) {
+    console.error(e);
+    refresh();
+    if (sync.cloudEnabled) showLogin('Tidak bisa terhubung ke server. Periksa koneksi internet lalu muat ulang.');
+  }
+})();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

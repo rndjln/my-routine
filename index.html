@@ -39,6 +39,12 @@
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
     <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
   </defs>
 </svg>
 
@@ -48,6 +54,7 @@
       <span class="eyebrow">Program 90 hari</span>
       <h1 id="heroTitle">Jadwal Sehat</h1>
       <p id="subtitle"></p>
+      <span id="syncChip" class="sync-chip" data-state="local" role="status"></span>
     </div>
     <div class="ring hero-ring" aria-hidden="true">
       <svg viewBox="0 0 80 80"><circle class="track" cx="40" cy="40" r="33" pathLength="100"/><circle id="heroArc" class="arc" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="0 100"/></svg>
@@ -79,69 +86,56 @@
   </section>
 
   <section id="tab-exercise" class="tab">
-    <h2 class="section-title">Olahraga mingguan</h2>
+    <div class="title-row"><h2 class="section-title">Olahraga mingguan</h2><button id="editExercise2" class="chip-btn" type="button"><svg class="i"><use href="#i-pencil"/></svg>Ubah</button></div>
     <p class="muted small lead">Mulai dari nol, naik bertahap. Hindari olahraga yang terlalu lama menekan atau memanaskan tubuh.</p>
     <ul id="weekList" class="weeklist"></ul>
-    <div class="card callout">
-      <span class="ico"><svg class="i"><use href="#i-dumbbell"/></svg></span>
-      <div>
-        <strong>Beban tubuh, 2–3 putaran</strong>
-        <p>10× squat, 10× push-up (boleh bertumpu di lutut), plank 20 detik.</p>
-        <p class="muted small">Bulan 1: jalan cepat 20–30 menit. Mulai bulan 2: 35–40 menit.</p>
-      </div>
-    </div>
+    <div id="exNote" class="card callout"></div>
   </section>
 
   <section id="tab-food" class="tab">
-    <h2 class="section-title">Menu sehari</h2>
+    <div class="title-row"><h2 class="section-title">Menu sehari</h2><button id="editMeals2" class="chip-btn" type="button"><svg class="i"><use href="#i-pencil"/></svg>Ubah</button></div>
     <p class="muted small lead">Fokus pada makanan kaya antioksidan: sayur, buah, kacang-kacangan, dan ikan.</p>
-    <div class="meals">
-      <article class="meal"><span class="ico"><svg class="i"><use href="#i-sun"/></svg></span><div><h3>Sarapan</h3><p>2 telur + roti gandum atau nasi merah + tomat/alpukat. Buru-buru? 2 telur rebus + pisang.</p></div></article>
-      <article class="meal"><span class="ico"><svg class="i"><use href="#i-utensils"/></svg></span><div><h3>Camilan pagi</h3><p>Jeruk, jambu biji, atau buah beri.</p></div></article>
-      <article class="meal"><span class="ico"><svg class="i"><use href="#i-utensils"/></svg></span><div><h3>Makan siang</h3><p>Nasi secukupnya + ikan (kembung/tongkol/lele) atau dada ayam + sayur hijau + tempe/tahu.</p></div></article>
-      <article class="meal"><span class="ico"><svg class="i"><use href="#i-utensils"/></svg></span><div><h3>Camilan sore</h3><p>Segenggam almond, kenari, atau kuaci biji labu. Simpan di laci kantor.</p></div></article>
-      <article class="meal"><span class="ico"><svg class="i"><use href="#i-moon"/></svg></span><div><h3>Makan malam</h3><p>Dada ayam atau daging tanpa lemak + sup sayur + pisang, selesai sebelum pukul 20.00.</p></div></article>
-      <article class="meal"><span class="ico"><svg class="i"><use href="#i-droplet"/></svg></span><div><h3>Air putih</h3><p>2–2,5 liter. Botol 1 liter habis sebelum makan siang, botol kedua sebelum pulang.</p></div></article>
-    </div>
-
+    <div id="mealsList" class="meals"></div>
     <div class="card avoid">
       <h3><svg class="i"><use href="#i-ban"/></svg> Kurangi atau hindari</h3>
-      <ul>
-        <li>Rokok dan vape: berhenti total</li>
-        <li>Kopi susu gula aren: ganti Americano tanpa gula, maksimal 1 gelas sebelum pukul 11.00</li>
-        <li>Gorengan, daging olahan, minuman manis kemasan, alkohol</li>
-        <li>Celana jins ketat, memangku laptop, berendam air panas, sauna</li>
-      </ul>
+      <ul id="avoidList"></ul>
     </div>
-
-    <div class="card callout">
-      <span class="ico"><svg class="i"><use href="#i-shield"/></svg></span>
-      <div>
-        <strong>Saat ingin merokok</strong>
-        <p>Kunyah permen karet bebas gula, minum air dingin, atau tarik napas dalam selama 3 menit. Buang korek dan sisa rokok dari tas, saku, dan laci.</p>
-        <p class="muted small">Quitline Kemenkes: 0-800-177-6565</p>
-      </div>
-    </div>
+    <div id="tipCard" class="card callout"></div>
   </section>
 
   <section id="tab-progress" class="tab">
     <h2 class="section-title">Progres</h2>
     <div class="stats">
       <div class="stat"><span class="ico"><svg class="i"><use href="#i-calendar"/></svg></span><span id="stDay" class="num">–</span><span class="lbl">hari ke</span></div>
-      <div class="stat amber"><span class="ico"><svg class="i"><use href="#i-flame"/></svg></span><span id="stStreak" class="num">–</span><span class="lbl">beruntun vitamin</span></div>
-      <div class="stat"><span class="ico"><svg class="i"><use href="#i-pill"/></svg></span><span id="stVit" class="num">–</span><span class="lbl">total hari vitamin</span></div>
+      <div class="stat amber"><span class="ico"><svg class="i"><use href="#i-flame"/></svg></span><span id="stStreak" class="num">–</span><span class="lbl">streak kebiasaan penting</span></div>
+      <div class="stat"><span class="ico"><svg class="i"><use href="#i-pill"/></svg></span><span id="stVit" class="num">–</span><span class="lbl">hari penting lengkap</span></div>
       <div class="stat"><span class="ico"><svg class="i"><use href="#i-ban"/></svg></span><span id="stSmoke" class="num">–</span><span class="lbl">hari tanpa rokok</span></div>
     </div>
 
     <div class="retest">
-      <span class="eyebrow">Cek ulang ke dokter</span>
+      <span id="retestTitle" class="eyebrow"></span>
       <strong id="retestDate" class="big"></strong>
       <span id="retestLeft" class="pill"></span>
       <p>Konfirmasikan tanggalnya dengan dokter dan ikuti instruksi persiapannya.</p>
     </div>
 
     <div class="card">
-      <h3 class="card-title">90 hari</h3>
+      <div class="title-row tight"><h3 class="card-title">Kepatuhan</h3>
+        <div id="seg" class="seg" role="group" aria-label="Rentang waktu"><button type="button" data-r="7" aria-pressed="true">7 hari</button><button type="button" data-r="30" aria-pressed="false">30 hari</button></div>
+      </div>
+      <div class="adh"><span id="adhPct" class="num big">–</span><span id="adhSub" class="muted small"></span></div>
+      <h4 class="mini-title">Per hari dalam seminggu (%)</h4>
+      <div id="weekBars" class="wbars"></div>
+    </div>
+
+    <div class="card">
+      <h3 class="card-title">Per kebiasaan</h3>
+      <p class="muted small">Yang paling sering terlewat ada di atas. Pertimbangkan mengubah jam atau hari aktifnya.</p>
+      <div id="habitBars" class="hbars"></div>
+    </div>
+
+    <div class="card">
+      <h3 class="card-title">Peta program</h3>
       <div id="grid" class="grid"></div>
       <p class="legend"><i class="c0"></i>kosong <i class="c1"></i>sedikit <i class="c2"></i>sebagian <i class="c3"></i>hampir semua</p>
     </div>
@@ -149,13 +143,40 @@
 
   <section id="tab-settings" class="tab">
     <h2 class="section-title">Pengaturan</h2>
+
+    <div id="localNote" class="card note-card" hidden>
+      <strong>Mode lokal</strong>
+      <p class="muted small">App belum terhubung ke Supabase, jadi tidak ada login dan data hanya tersimpan di perangkat ini. Lihat SETUP.md untuk mengaktifkan jadwal bersama.</p>
+      <button id="legacyBtn" class="btn" type="button" hidden>Impor data versi lama</button>
+    </div>
+
+    <div class="card">
+      <h3 class="card-title">Isi jadwal</h3>
+      <div class="menu-list">
+        <button id="editHabits" class="menu-row" type="button"><span class="ico"><svg class="i"><use href="#i-today"/></svg></span><span class="body"><span class="title">Kebiasaan harian</span><span class="note">Tambah, ubah, atau hapus kebiasaan dan jamnya</span></span><svg class="i"><use href="#i-right"/></svg></button>
+        <button id="editExercise" class="menu-row" type="button"><span class="ico"><svg class="i"><use href="#i-activity"/></svg></span><span class="body"><span class="title">Olahraga mingguan</span><span class="note">Latihan dan durasi tiap hari</span></span><svg class="i"><use href="#i-right"/></svg></button>
+        <button id="editMeals" class="menu-row" type="button"><span class="ico"><svg class="i"><use href="#i-utensils"/></svg></span><span class="body"><span class="title">Menu dan pantangan</span><span class="note">Isi kartu menu, daftar hindari, dan tips</span></span><svg class="i"><use href="#i-right"/></svg></button>
+      </div>
+    </div>
+
     <div class="card form">
+      <h3 class="card-title">Program</h3>
       <label>Tanggal mulai program
         <input type="date" id="startDate">
+      </label>
+      <label>Lama program (hari)
+        <input type="number" id="progDays" min="7" max="365" inputmode="numeric">
+      </label>
+      <label>Nama pemeriksaan ulang
+        <input type="text" id="retestLabel" maxlength="60" placeholder="Cek ulang ke dokter">
       </label>
       <label>Tanggal berhenti merokok <em>(opsional)</em>
         <input type="date" id="quitDate">
       </label>
+    </div>
+
+    <div class="card form">
+      <h3 class="card-title">Perangkat ini</h3>
       <label class="switch">
         <span><svg class="i"><use href="#i-bell"/></svg> Pengingat notifikasi</span>
         <input type="checkbox" id="notifOn" role="switch"><i class="knob"></i>
@@ -163,17 +184,45 @@
       <p id="notifHint" class="muted small"></p>
     </div>
 
+    <div id="accountCard" class="card form" hidden>
+      <h3 class="card-title">Akun</h3>
+      <p class="muted small">Masuk sebagai <strong id="acctEmail"></strong></p>
+      <label id="nameField">Nama tampilan
+        <input type="text" id="myName" maxlength="30">
+      </label>
+      <p id="syncInfo" class="muted small"></p>
+      <button id="logoutBtn" class="btn" type="button"><svg class="i"><use href="#i-logout"/></svg> Keluar</button>
+    </div>
+
     <div class="card">
       <h3 class="card-title">Data</h3>
-      <p class="muted small">Semua data hanya tersimpan di browser perangkat ini. Tidak ada yang dikirim ke server.</p>
+      <p class="muted small">Ekspor menyimpan salinan jadwal dan riwayat centang ke sebuah file sebagai cadangan.</p>
       <div class="btns">
-        <button id="exportBtn" class="btn"><svg class="i"><use href="#i-download"/></svg> Ekspor data</button>
-        <button id="resetBtn" class="btn danger"><svg class="i"><use href="#i-trash"/></svg> Hapus semua</button>
+        <button id="exportBtn" class="btn" type="button"><svg class="i"><use href="#i-download"/></svg> Ekspor data</button>
       </div>
     </div>
     <p class="muted small disclaimer">Jadwal ini disusun dari saran umum dan bukan pengganti nasihat dokter. Ikuti aturan pakai vitamin dari dokter dan konsultasikan pemeriksaan ulang dengan dokter.</p>
   </section>
 </main>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle">
+  <div class="sheet-in">
+    <header class="sheet-head"><h2 id="sheetTitle"></h2><button id="sheetClose" class="icon-btn" type="button" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div id="sheetBody" class="sheet-body"></div>
+  </div>
+</dialog>
+
+<section id="login" class="login" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <span class="login-ico"><svg class="i"><use href="#i-lock"/></svg></span>
+    <h2>Masuk</h2>
+    <p class="muted small">Jadwal bersama. Hanya akun yang didaftarkan pemilik yang bisa masuk.</p>
+    <label>Email <input id="loginEmail" type="email" autocomplete="username" required></label>
+    <label>Password <input id="loginPass" type="password" autocomplete="current-password" required></label>
+    <p id="loginErr" class="form-err" role="alert"></p>
+    <button id="loginBtn" class="btn primary wide" type="submit">Masuk</button>
+  </form>
+</section>
 
 <nav class="tabs" aria-label="Navigasi utama">
   <button data-tab="today" class="active"><svg class="i"><use href="#i-today"/></svg><span>Hari Ini</span></button>
@@ -183,6 +232,6 @@
   <button data-tab="settings"><svg class="i"><use href="#i-sliders"/></svg><span>Atur</span></button>
 </nav>
 
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

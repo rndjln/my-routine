@@ -54,6 +54,14 @@ create policy checks_all on public.checks for all to authenticated
 -- Anonim (belum login) tidak boleh menyentuh apa pun.
 revoke all on public.members, public.kv, public.checks from anon;
 
+-- Hak akses eksplisit untuk yang sudah login. Perlu jika opsi
+-- "Grant API access to new tables automatically" dimatikan saat membuat proyek.
+-- Baris mana yang boleh dilihat tetap ditentukan oleh policy RLS di atas.
+grant usage on schema public to authenticated;
+grant select, update on public.members to authenticated;
+grant select, insert, update, delete on public.kv, public.checks to authenticated;
+grant execute on function public.is_member() to authenticated;
+
 -- 3. Realtime: perubahan langsung muncul di perangkat lain ------------------
 do $$
 begin

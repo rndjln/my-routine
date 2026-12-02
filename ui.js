@@ -37,3 +37,10 @@ export function h(tag, props, ...kids) {
   kids.forEach(add);
   return el;
 }
+
+// Like Element.replaceChildren, but flattens arrays and skips null/false
+// (the native method would turn those into the text "[object ...]" / "null").
+export function fill(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+  return el;
+}

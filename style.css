@@ -187,6 +187,8 @@ body.locked main,body.locked .tabs,body.locked .hero{filter:blur(8px);pointer-ev
 .sync-chip::before{content:"";width:8px;height:8px;border-radius:50%;background:#9be7bf}
 .sync-chip[data-state=offline]::before{background:#ffd27a}
 .sync-chip[data-state=error]::before{background:#ff9b8f}
+.sync-chip[data-state=connecting]::before{background:#cfd8d3;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
 .sync-chip[data-state=local]::before{background:#cfd8d3}
 
 .title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-right:2px}

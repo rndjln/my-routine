@@ -14,7 +14,9 @@ let sb = null;
 let session = null;
 let channel = null;
 let timer = null;
-let status = cloudEnabled ? 'offline' : 'local'; // local | online | offline | error
+let status = cloudEnabled ? 'connecting' : 'local'; // local | connecting | online | offline | error
+let signingOut = false;
+const lostListeners = new Set();
 let serverHasSettings = true;
 let notMember = false;
 let flushing = false;
@@ -32,6 +34,9 @@ function emit() { listeners.forEach((f) => { try { f(); } catch (e) { console.er
 function setStatus(s) { status = s; emit(); }
 
 export const onChange = (f) => listeners.add(f);
+export const onSessionLost = (f) => lostListeners.add(f);
+function sessionLost() { session = null; lostListeners.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); }
+const isAuthError = (e) => Boolean(e) && (e.status === 401 || e.code === 'PGRST301' || /jwt|not authenticated/i.test(e.message || ''));
 export const getStatus = () => ({ status, pending: cache.pending.length, lastSync: cache.lastSync });
 export const isNotMember = () => notMember;
 
@@ -90,6 +95,10 @@ async function flush() {
     status = 'online';
   } catch (e) {
     status = navigator.onLine ? 'error' : 'offline';
+    if (isAuthError(e)) {
+      const r = sb.auth.refreshSession ? await sb.auth.refreshSession().catch(() => ({})) : {};
+      if (!(r && r.data && r.data.session)) sessionLost();
+    }
   } finally {
     flushing = false;
     emit();
@@ -112,7 +121,10 @@ export async function init(clientFactory) {
   sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   const { data } = await sb.auth.getSession();
   session = data.session;
-  sb.auth.onAuthStateChange((_e, s) => { session = s; });
+  sb.auth.onAuthStateChange((ev, s) => {
+    session = s;
+    if (ev === 'SIGNED_OUT' && !signingOut) sessionLost();
+  });
   window.addEventListener('online', () => { if (session && !notMember) { pull().catch(() => {}); flush(); } });
   window.addEventListener('offline', () => setStatus('offline'));
   return { mode: 'cloud', signedIn: Boolean(session) };
@@ -125,10 +137,12 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
+  signingOut = true;
   try { await flush(); } catch (e) { /* ignore */ }
   if (channel) { sb.removeChannel(channel); channel = null; }
   clearInterval(timer);
   await sb.auth.signOut();
+  signingOut = false;
   session = null; notMember = false;
   cache = fresh();
   persist();
@@ -233,6 +247,7 @@ function subscribe() {
 // Returns 'ok' | 'not-member' | 'offline' | 'local'
 export async function startSync(askImport) {
   if (!cloudEnabled || !session) return 'local';
+  setStatus('connecting');
   try {
     await pull();
     if (notMember) return 'not-member';

@@ -45,7 +45,7 @@ const groupOf = (t) => (!t ? 'Sepanjang hari' : t < '11:00' ? 'Pagi' : t < '17:0
 const setRing = (sel, pct) => $(sel).setAttribute('stroke-dasharray', `${Math.max(0, Math.min(100, pct))} 100`);
 
 // ---------- hero ----------
-const CHIP = { local: 'Mode lokal', online: 'Tersinkron', offline: 'Offline', error: 'Gagal sinkron' };
+const CHIP = { local: 'Mode lokal', connecting: 'Menyambung…', online: 'Tersinkron', offline: 'Offline', error: 'Gagal sinkron' };
 function renderHero() {
   const today = todayStr();
   const day = diffDays(today, S().start) + 1;
@@ -327,10 +327,23 @@ $('#sheetClose').addEventListener('click', () => sheet.close());
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
 
 // ---------- login ----------
+const LOCKABLE = ['.hero', 'main', '.tabs'];
+const WIPE = ['#checklist', '#weekList', '#exNote', '#mealsList', '#avoidList', '#tipCard', '#weekBars', '#habitBars', '#grid'];
 function showLogin(msg) {
+  // Nothing from the schedule may stay in the DOM behind the login screen.
+  if ($('#sheet').open) $('#sheet').close();
+  WIPE.forEach((s) => $(s).replaceChildren());
+  ['#heroTitle', '#subtitle', '#syncChip', '#dayTitle', '#dayPhase', '#dayMsg', '#adhPct', '#adhSub', '#retestDate'].forEach((s) => { $(s).textContent = ''; });
+  LOCKABLE.forEach((s) => { const el = $(s); el.inert = true; el.setAttribute('aria-hidden', 'true'); });
   $('#login').hidden = false;
   document.body.classList.add('locked');
   $('#loginErr').textContent = msg || '';
+  $('#loginEmail').focus();
+}
+function hideLogin() {
+  LOCKABLE.forEach((s) => { const el = $(s); el.inert = false; el.removeAttribute('aria-hidden'); });
+  $('#login').hidden = true;
+  document.body.classList.remove('locked');
 }
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -358,8 +371,7 @@ function askImport() {
 }
 
 async function enter() {
-  $('#login').hidden = true;
-  document.body.classList.remove('locked');
+  hideLogin();
   refresh();
   const r = await sync.startSync(askImport);
   if (r === 'not-member') {
@@ -399,9 +411,11 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 }));
 
 function refresh() {
+  if (document.body.classList.contains('locked')) return;
   renderHero(); renderToday(); renderWeek(); renderFood(); renderProgress(); renderSettings();
 }
 sync.onChange(refresh);
+sync.onSessionLost(() => showLogin('Sesi berakhir. Silakan masuk lagi, perubahan yang belum terkirim akan dikirim setelah itu.'));
 
 let lastOpen = todayStr();
 document.addEventListener('visibilitychange', () => {
@@ -413,12 +427,12 @@ document.addEventListener('visibilitychange', () => {
 (async function boot() {
   try {
     const info = await sync.init();
-    if (info.mode === 'cloud' && !info.signedIn) { refresh(); showLogin(''); return; }
+    if (info.mode === 'cloud' && !info.signedIn) { showLogin(''); return; }
     await enter();
   } catch (e) {
     console.error(e);
-    refresh();
     if (sync.cloudEnabled) showLogin('Tidak bisa terhubung ke server. Periksa koneksi internet lalu muat ulang.');
+    else refresh();
   }
 })();
 

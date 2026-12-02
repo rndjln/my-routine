@@ -1,6 +1,6 @@
 import * as sync from './sync.js';
 import { ICON_CHOICES } from './defaults.js';
-import { $, h, svgIcon, addDays, todayStr } from './ui.js';
+import { $, h, svgIcon, fill, addDays, todayStr } from './ui.js';
 
 const DAY_ABBR = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -37,7 +37,7 @@ export function openHabitsEditor() {
       const habits = sync.get('habits')
         .filter((x) => !(x.until && x.until < today))
         .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-      body.replaceChildren(
+      fill(body,
         h('p', { class: 'muted small' }, 'Ketuk kebiasaan untuk mengubahnya. Urutan mengikuti jam. Perubahan tersimpan untuk semua yang memakai jadwal ini.'),
         h('div', { class: 'edit-list' }, habits.map((x) => h('button', { class: 'edit-row', type: 'button', onclick: () => form(x) },
           h('span', { class: 'ico' }, svgIcon(x.icon || 'check')),
@@ -83,7 +83,7 @@ export function openHabitsEditor() {
         sync.setKV('habits', sync.get('habits').map((a) => (a.id === hb.id ? { ...a, until: yesterday } : a)));
         list();
       };
-      body.replaceChildren(
+      fill(body,
         h('button', { class: 'back', type: 'button', onclick: list }, svgIcon('left'), 'Kembali'),
         field('Judul', title, isWorkout ? 'Judul mengikuti rencana olahraga hari itu (ubah di Olahraga).' : null),
         field('Jam (kosongkan untuk "Seharian")', time),
@@ -123,7 +123,7 @@ export function openExerciseEditor() {
       sync.setKV('exercise', { plan, note: { title: nTitle.value.trim(), text: nText.value.trim(), sub: nSub.value.trim() } });
       close();
     };
-    body.replaceChildren(
+    fill(body,
       h('p', { class: 'muted small' }, 'Isi "–" pada durasi untuk hari istirahat. Durasi bulan 2 dipakai mulai bulan ke-2 program (opsional).'),
       rows.map((r) => h('fieldset', { class: 'edit-card' },
         h('legend', {}, DAY_NAMES[r.d]),
@@ -157,7 +157,7 @@ export function openMealsEditor() {
         sync.setKV('meals', st);
         close();
       };
-      body.replaceChildren(
+      fill(body,
         st.meals.map((m, i) => {
           const t = h('input', { type: 'text', value: m.title, maxlength: '60' });
           const tx = h('textarea', { rows: 3, maxlength: '300' }, m.text);

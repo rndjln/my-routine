@@ -31,7 +31,6 @@ function itemsFor(date) {
   const plan = sync.get('exercise').plan[parse(date).getDay()] || { title: 'Istirahat', dur: '' };
   return sync.get('habits')
     .filter((hb) => activeOn(hb, date))
-    .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
     .map((hb) => {
       if (hb.type !== 'workout') return hb;
       const dur = month(day) >= 2 && plan.dur2 ? plan.dur2 : plan.dur;

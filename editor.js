@@ -32,21 +32,41 @@ const daysText = (days) => {
 // ---------- habits ----------
 export function openHabitsEditor() {
   open('Kebiasaan harian', (body, close) => {
+    const isVisible = (x) => !(x.until && x.until < todayStr());
+
+    // Persist a new order for the visible habits; hidden (deleted) ones keep their slots.
+    const persistOrder = (ids) => {
+      const all = sync.get('habits');
+      const shown = new Set(ids);
+      const byId = new Map(all.map((x) => [x.id, x]));
+      const queue = ids.map((id) => byId.get(id)).filter(Boolean);
+      const out = all.map((x) => (shown.has(x.id) ? queue.shift() : x));
+      if (out.some((x, i) => x !== all[i])) sync.setKV('habits', out);
+    };
+    const sortByTime = () => {
+      const all = sync.get('habits');
+      const queue = all.filter(isVisible).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      sync.setKV('habits', all.map((x) => (isVisible(x) ? queue.shift() : x)));
+      list();
+    };
+
     const list = () => {
-      const today = todayStr();
-      const habits = sync.get('habits')
-        .filter((x) => !(x.until && x.until < today))
-        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-      fill(body,
-        h('p', { class: 'muted small' }, 'Ketuk kebiasaan untuk mengubahnya. Urutan mengikuti jam. Perubahan tersimpan untuk semua yang memakai jadwal ini.'),
-        h('div', { class: 'edit-list' }, habits.map((x) => h('button', { class: 'edit-row', type: 'button', onclick: () => form(x) },
+      const habits = sync.get('habits').filter(isVisible);
+      const listEl = h('div', { class: 'edit-list' }, habits.map((x) => h('div', { class: 'edit-item', 'data-id': x.id },
+        h('button', { class: 'grip', type: 'button', 'aria-label': `Geser ${x.type === 'workout' ? 'Olahraga' : x.title} untuk mengubah urutan (atau tekan panah atas/bawah)` }, svgIcon('grip')),
+        h('button', { class: 'edit-row', type: 'button', onclick: () => form(x) },
           h('span', { class: 'ico' }, svgIcon(x.icon || 'check')),
           h('span', { class: 'body' },
             h('span', { class: 'time' }, x.time || 'Seharian'),
             h('span', { class: 'title' }, x.type === 'workout' ? 'Olahraga (mengikuti rencana mingguan)' : x.title),
             h('span', { class: 'note' }, daysText(x.days))),
-          svgIcon('right')))),
+          svgIcon('right')))));
+      enableReorder(listEl, body, persistOrder);
+      fill(body,
+        h('p', { class: 'muted small' }, 'Tahan dan geser ikon titik-titik di kiri untuk mengubah urutan. Ketuk kebiasaan untuk mengubahnya. Perubahan tersimpan untuk semua yang memakai jadwal ini.'),
+        listEl,
         h('button', { class: 'btn primary wide', type: 'button', onclick: () => form(null) }, svgIcon('plus'), 'Tambah kebiasaan'),
+        h('button', { class: 'btn wide', type: 'button', onclick: sortByTime }, svgIcon('clock'), 'Urutkan berdasarkan jam'),
         h('button', { class: 'btn wide', type: 'button', onclick: close }, 'Selesai'),
       );
     };
@@ -74,7 +94,13 @@ export function openHabitsEditor() {
         const next = { ...hb, title: isWorkout ? hb.title : title.value.trim(), time: time.value, note: note.value.trim(), icon: icon.value, key: key.checked, days: [...days].sort() };
         const all = sync.get('habits');
         const i = all.findIndex((a) => a.id === next.id);
-        sync.setKV('habits', i >= 0 ? all.map((a, j) => (j === i ? next : a)) : [...all, next]);
+        if (i >= 0) {
+          sync.setKV('habits', all.map((a, j) => (j === i ? next : a)));
+        } else {
+          // new habits slide in at their time of day (before the first later-timed habit)
+          const at = next.time ? all.findIndex((a) => a.time && a.time > next.time) : -1;
+          sync.setKV('habits', at >= 0 ? [...all.slice(0, at), next, ...all.slice(at)] : [...all, next]);
+        }
         list();
       };
       const remove = () => {
@@ -178,5 +204,86 @@ export function openMealsEditor() {
       );
     };
     draw();
+  });
+}
+
+// ---------- drag-to-reorder (pointer events: mouse, touch, pen) ----------
+// Grab a .grip inside a .edit-item; drop order is reported via onDone(ids).
+// Arrow Up/Down on a focused grip moves the item for keyboard users.
+function enableReorder(listEl, scroller, onDone) {
+  const ids = () => [...listEl.children].map((c) => c.dataset.id);
+
+  listEl.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.grip');
+    if (!grip || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    const item = grip.closest('.edit-item');
+    const initial = ids().join();
+    const pid = e.pointerId;
+    item.classList.add('dragging');
+    let startY = e.clientY;
+    let y = e.clientY;
+    let raf = 0;
+
+    const place = () => {
+      item.style.transform = `translateY(${y - startY}px)`;
+      for (;;) {
+        const r = item.getBoundingClientRect();
+        const centre = r.top + r.height / 2;
+        const next = item.nextElementSibling;
+        const prev = item.previousElementSibling;
+        if (next && centre > next.getBoundingClientRect().top + next.offsetHeight / 2) {
+          const before = item.offsetTop; next.after(item); startY += item.offsetTop - before;
+        } else if (prev && centre < prev.getBoundingClientRect().top + prev.offsetHeight / 2) {
+          const before = item.offsetTop; prev.before(item); startY += item.offsetTop - before;
+        } else break;
+        item.style.transform = `translateY(${y - startY}px)`;
+      }
+    };
+    // Scroll the sheet while the finger/cursor is near its top or bottom edge.
+    const tick = () => {
+      const b = scroller.getBoundingClientRect();
+      let s = 0;
+      if (y < b.top + 70) s = -Math.min(16, (b.top + 70 - y) / 4);
+      else if (y > b.bottom - 70) s = Math.min(16, (y - (b.bottom - 70)) / 4);
+      if (s) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += s;
+        const moved = scroller.scrollTop - before;
+        if (moved) { startY -= moved; place(); }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    // Listen on the window, not the grip: moving the item in the DOM drops any pointer capture.
+    const move = (ev) => { if (ev.pointerId === pid) { y = ev.clientY; place(); } };
+    const noScroll = (ev) => ev.preventDefault();
+    const end = (ev) => {
+      if (ev && ev.pointerId !== pid) return;
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('touchmove', noScroll);
+      item.classList.remove('dragging');
+      item.style.transform = '';
+      if (ids().join() !== initial) onDone(ids());
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    window.addEventListener('touchmove', noScroll, { passive: false });
+    raf = requestAnimationFrame(tick);
+  });
+
+  listEl.addEventListener('keydown', (e) => {
+    const grip = e.target.closest && e.target.closest('.grip');
+    if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const item = grip.closest('.edit-item');
+    if (e.key === 'ArrowUp' && item.previousElementSibling) item.previousElementSibling.before(item);
+    else if (e.key === 'ArrowDown' && item.nextElementSibling) item.nextElementSibling.after(item);
+    else return;
+    grip.focus();
+    onDone(ids());
   });
 }

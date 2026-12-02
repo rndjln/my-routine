@@ -273,3 +273,16 @@ body.locked main,body.locked .tabs,body.locked .hero{filter:blur(8px);pointer-ev
 .login-ico{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:var(--accent);color:var(--on-accent)}
 .login-ico .i{width:24px;height:24px}
 @media (prefers-reduced-motion:reduce){.sheet-in{animation:none!important}}
+
+/* drag-to-reorder */
+.edit-item{display:flex;gap:8px;align-items:stretch;position:relative}
+.edit-item .edit-row{flex:1;min-width:0}
+.grip{flex:none;width:46px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:16px;display:grid;place-items:center;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.grip .i{fill:currentColor;stroke:none;width:22px;height:22px}
+.grip:hover{color:var(--accent)}
+.grip:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.edit-item.dragging{z-index:5;cursor:grabbing;filter:drop-shadow(0 14px 22px rgba(0,0,0,.35));transition:none}
+.edit-item.dragging .grip{color:var(--accent);cursor:grabbing}
+.edit-item.dragging .edit-row{border-color:var(--accent)}
+.edit-list{-webkit-user-select:none;user-select:none}
+.edit-list:has(.dragging){cursor:grabbing}
